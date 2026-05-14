@@ -7,52 +7,62 @@ app.use(cors());
 app.use(express.json());
 
 const PORT = process.env.PORT || 3000;
+const CALA_API_KEY = process.env.CALA_API_KEY;
 
 app.get("/", (req, res) => {
   res.json({
-    message: "Medical backend is running",
-    example: "/medical/lookup?q=pacemaker"
+    message: "Medical backend with Cala.ai chat is running",
+    example: "/medical/chat"
   });
 });
 
-app.get("/medical/lookup", (req, res) => {
-  const query = req.query.q;
+app.post("/medical/chat", async (req, res) => {
+  try {
+    const userMessage = req.body.message;
 
-  const medicalData = {
-    pacemaker: {
-      term: "Pacemaker",
-      description: "A pacemaker is an implanted device that helps control abnormal heart rhythms.",
-      disclaimer: "Educational information only. Not medical advice."
-    },
-    lbbap: {
-      term: "Left Bundle Branch Area Pacing",
-      description: "LBBAP is a pacing technique that attempts to stimulate the heart's conduction system more physiologically.",
-      disclaimer: "Educational information only. Not medical advice."
-    },
-    arrhythmia: {
-      term: "Arrhythmia",
-      description: "An arrhythmia is an irregular heart rhythm that may be too fast, too slow, or inconsistent.",
-      disclaimer: "Educational information only. Not medical advice."
+    if (!userMessage) {
+      return res.status(400).json({
+        error: "Missing message"
+      });
     }
-  };
 
-  if (!query) {
-    return res.json({
-      message: "Please provide a medical term.",
-      example: "/medical/lookup?q=pacemaker"
+    if (!CALA_API_KEY) {
+      return res.status(500).json({
+        error: "Missing Cala API key on server"
+      });
+    }
+
+    const calaResponse = await fetch("https://api.cala.ai/v1/knowledge/search", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": CALA_API_KEY
+      },
+      body: JSON.stringify({
+        input: userMessage
+      })
+    });
+
+    const data = await calaResponse.json();
+
+    if (!calaResponse.ok) {
+      return res.status(calaResponse.status).json({
+        error: "Cala API error",
+        details: data
+      });
+    }
+
+    res.json({
+      answer: data.answer || data.output || data.result || JSON.stringify(data, null, 2),
+      raw: data
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      error: "Server error",
+      details: error.message
     });
   }
-
-  const result = medicalData[query.toLowerCase()];
-
-  if (!result) {
-    return res.status(404).json({
-      error: "Medical term not found",
-      searched: query
-    });
-  }
-
-  res.json(result);
 });
 
 app.listen(PORT, () => {
